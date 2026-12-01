@@ -128,7 +128,7 @@ UA_PLATFORMS = (
     "Macintosh; Intel Mac OS X 10_15_7",
     "X11; Linux x86_64",
 )
-CHROME_MAJORS = (149, 150, 151)
+CHROME_MAJORS = (156, 157, 158)
 # One identity more than MAX_BLOCKED_ATTEMPTS, so a run that retries all the way
 # to its limit never sends the same UA twice.
 USER_AGENTS = tuple(
