@@ -91,6 +91,13 @@ MAX_BLOCKED_ATTEMPTS = 8
 RETRY_MESSAGE = "  .. refused, retrying on a new circuit"
 GET_FALLBACK_MESSAGE = "  .. HEAD did not answer, asking with GET"
 BLOCKED_MESSAGE = "  .. refused on every circuit tried"
+# Cloudflare marks its interactive "Just a moment..." page with this header.
+# The page only clears by running its JavaScript, and it is served to tor exits
+# as a class (t.ly, 2026-12-01: every circuit, HEAD and GET alike), so neither
+# a new circuit nor another verb can get past it. It ends the chain at once.
+CHALLENGE_HEADER = "cf-mitigated"
+CHALLENGE_VALUE = "challenge"
+CHALLENGE_MESSAGE = "  .. the host demands a browser challenge, which cannot be passed here"
 LOCATION_HEADER = "location"
 CONTENT_TYPE_HEADER = "content-type"
 CONTENT_TYPE_SEP = ";"
@@ -746,6 +753,11 @@ def is_blocked(status):
     return status in BLOCKING_STATUSES
 
 
+def is_challenge(response):
+    """True when the response is a browser challenge, which no retry can pass."""
+    return is_blocked(response.status_code) and response.headers.get(CHALLENGE_HEADER) == CHALLENGE_VALUE
+
+
 def needs_get(status):
     """True when a HEAD left the question open and a GET might still answer it.
 
@@ -765,10 +777,11 @@ def unblocked_response(request, attempts=MAX_BLOCKED_ATTEMPTS, report=None):
     different circuit, which is the whole point - a refusal is usually aimed at
     the exit node, not at us. Taking the request as a parameter is what keeps
     this testable without a network, the way follow() takes its resolver.
+    A browser challenge is returned at once: it is not aimed at one exit node.
     """
     for attempt in range(attempts):
         response = request(attempt)
-        if not is_blocked(response.status_code) or attempt == attempts - 1:
+        if not is_blocked(response.status_code) or is_challenge(response) or attempt == attempts - 1:
             return response
         if report is not None:
             report(RETRY_MESSAGE)
@@ -783,7 +796,7 @@ def _refused(response, report, blocked):
     """
     if not is_blocked(response.status_code):
         return False
-    report(BLOCKED_MESSAGE)
+    report(CHALLENGE_MESSAGE if is_challenge(response) else BLOCKED_MESSAGE)
     if blocked is not None:
         blocked()
     return True
@@ -866,6 +879,10 @@ def tor_resolver(
         response = unblocked_response(
             lambda attempt: client_for(attempt).head(url), attempts=attempts, report=report
         )
+        if is_challenge(response):
+            # A GET is challenged just the same; asking again only repeats it.
+            _refused(response, report, blocked)
+            return None
         if needs_get(response.status_code):
             # Nothing was learned from the HEAD, whether the method was refused
             # or this client was. Stream the GET so nothing is read beyond what

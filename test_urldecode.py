@@ -13,7 +13,11 @@ import pytest
 from urldecode import (
     AMBIGUOUS_MESSAGE,
     BLOCKED_LABEL,
+    BLOCKED_MESSAGE,
     BROWSER_HEADERS,
+    CHALLENGE_HEADER,
+    CHALLENGE_MESSAGE,
+    CHALLENGE_VALUE,
     BLOCKING_STATUSES,
     DEFAULT_SCHEME,
     DESTINATION_MESSAGE,
@@ -39,6 +43,8 @@ from urldecode import (
     _forwarding_hop,
     _parser,
     _hop,
+    _refused,
+    is_challenge,
     bounded_text,
     chosen_result,
     confirm_tor,
@@ -913,6 +919,56 @@ def test_a_run_that_was_never_refused_reports_nothing():
 
 def test_reporting_is_optional():
     assert unblocked_response(requester_from([403, 200])).status_code == 200
+
+
+# --- a browser challenge is not worth another circuit ------------------------
+#
+# Cloudflare's "Just a moment..." page (seen on t.ly over tor, 2026-12-01) is a
+# 403 marked with cf-mitigated: challenge. It clears only by running its
+# JavaScript, and it meets every exit, so retrying just repeats it.
+
+
+def challenge():
+    return response(403, **{CHALLENGE_HEADER: CHALLENGE_VALUE})
+
+
+def test_a_challenge_is_recognized():
+    assert is_challenge(challenge())
+
+
+def test_a_plain_refusal_is_not_a_challenge():
+    assert not is_challenge(response(403))
+
+
+def test_the_header_alone_on_an_answer_is_not_a_challenge():
+    assert not is_challenge(response(200, **{CHALLENGE_HEADER: CHALLENGE_VALUE}))
+
+
+def test_a_challenge_is_not_retried():
+    tried = []
+    messages = []
+
+    def request(attempt):
+        tried.append(attempt)
+        return challenge()
+
+    assert is_challenge(unblocked_response(request, report=messages.append))
+    assert tried == [0]
+    assert messages == []
+
+
+def test_a_challenge_is_reported_as_such_and_marks_the_chain_blocked():
+    messages = []
+    marked = []
+    assert _refused(challenge(), messages.append, lambda: marked.append(True))
+    assert messages == [CHALLENGE_MESSAGE]
+    assert marked == [True]
+
+
+def test_a_plain_refusal_keeps_its_own_message():
+    messages = []
+    assert _refused(response(403), messages.append, None)
+    assert messages == [BLOCKED_MESSAGE]
 
 
 # --- a new circuit for every attempt -----------------------------------------

@@ -351,6 +351,24 @@ Only `403` and `429` count. A `404` is the URL's own answer and a `500` is the
 server failing at it; neither is about this client, and neither would change on
 a new exit.
 
+One `403` is not retried: Cloudflare's "Just a moment..." page, marked with
+the header `cf-mitigated: challenge`. It clears only by running its JavaScript
+in a browser, and `t.ly` serves it to every tor exit, for HEAD and GET alike.
+Retrying it on new circuits and again with GET spent 16 requests to learn
+nothing. A challenge now ends the chain on the first request and says why;
+plain `403`/`429` refusals are still retried as before:
+
+```console
+$ urldecode.py --follow 'https://t.ly/exampleId'
+from command line: https://t.ly/exampleId
+  => https://t.ly/exampleId
+tor: using what is already on 127.0.0.1:9050
+tor: exit node 37.114.50.27
+  .. the host demands a browser challenge, which cannot be passed here
+blocked:
+https://t.ly/exampleId
+```
+
 `-a/--max-attempts` caps the retries, and the default of 8 is measured rather
 than guessed. Against `lnkd.in` roughly one request in three gets through, and
 a run has to win twice - once for the HEAD, once for the body pass:
