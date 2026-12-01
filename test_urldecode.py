@@ -146,11 +146,17 @@ def test_stripping_every_param_leaves_no_dangling_question_mark():
 
 
 def test_fragment_is_preserved():
-    assert unwrap("https://example.com/doc?fbclid=X#section-3") == "https://example.com/doc#section-3"
+    assert (
+        unwrap("https://example.com/doc?fbclid=X#section-3") == "https://example.com/doc#section-3"
+    )
 
 
 def test_encoded_plus_in_target_survives_as_a_plus():
-    wrapped = "https://l.facebook.com/l.php?u=" + ul.quote("https://example.com/s?q=a+b", safe="") + "&h=AT0"
+    wrapped = (
+        "https://l.facebook.com/l.php?u="
+        + ul.quote("https://example.com/s?q=a+b", safe="")
+        + "&h=AT0"
+    )
     assert unwrap(wrapped) == "https://example.com/s?q=a+b"
 
 
@@ -166,7 +172,10 @@ def test_nested_redirectors_are_unwrapped():
 
 
 def test_google_style_redirect_is_unwrapped():
-    assert unredirect("https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa&sa=D") == "https://example.com/a"
+    assert (
+        unredirect("https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa&sa=D")
+        == "https://example.com/a"
+    )
 
 
 def test_output_is_a_parseable_absolute_url():
@@ -320,7 +329,9 @@ def test_a_redirect_yields_its_location_and_reports_nothing():
 
 def test_a_settled_url_reports_its_status_and_type():
     messages = []
-    assert _hop(response(200, **{"content-type": "text/html; charset=utf-8"}), messages.append) is None
+    assert (
+        _hop(response(200, **{"content-type": "text/html; charset=utf-8"}), messages.append) is None
+    )
     assert messages == ["  .. 200 text/html, no redirect"]
 
 
@@ -439,7 +450,7 @@ def test_a_meta_refresh_is_matched_regardless_of_case():
 
 
 def test_a_quoted_meta_refresh_url_loses_its_quotes():
-    html = "<meta http-equiv=\"refresh\" content=\"0;url='https://example.com/a'\">"
+    html = '<meta http-equiv="refresh" content="0;url=\'https://example.com/a\'">'
     assert meta_refresh_target(html, "https://short.example/x") == "https://example.com/a"
 
 
@@ -688,7 +699,9 @@ def test_bounded_text_of_nothing_is_empty():
 
 def test_a_declared_refresh_becomes_a_hop():
     html = '<meta http-equiv="refresh" content="0; url=https://news.example/a">'
-    assert _forwarding_hop(html, "https://short.example/x", lambda _: None) == "https://news.example/a"
+    assert (
+        _forwarding_hop(html, "https://short.example/x", lambda _: None) == "https://news.example/a"
+    )
 
 
 def test_a_declared_hop_is_not_reported_here():
@@ -773,7 +786,9 @@ def test_a_functional_key_value_fragment_survives(fragment):
 # --- matching a name whatever its case ---------------------------------------
 
 
-@pytest.mark.parametrize("name", ["FBCLID", "FbClid", "UTM_SOURCE", "Utm_Source", "MRFCID", "Echobox"])
+@pytest.mark.parametrize(
+    "name", ["FBCLID", "FbClid", "UTM_SOURCE", "Utm_Source", "MRFCID", "Echobox"]
+)
 def test_a_tracking_parameter_is_matched_regardless_of_case(name):
     assert unwrap(f"https://example.com/a?id=7&{name}=X") == "https://example.com/a?id=7"
 
@@ -1027,7 +1042,9 @@ def test_a_chain_that_was_not_refused_keeps_the_ordinary_label():
 
 
 def test_a_candidate_read_off_a_page_outranks_a_late_refusal():
-    result, label = chosen_result("https://short.example/x", "https://example.com/real", True, blocked=True)
+    result, label = chosen_result(
+        "https://short.example/x", "https://example.com/real", True, blocked=True
+    )
     assert (result, label) == ("https://example.com/real", INFERRED_LABEL)
 
 
@@ -1143,7 +1160,10 @@ def test_a_named_anchor_still_needs_og_title_to_corroborate_it():
 
 
 def test_a_declared_refresh_still_wins_over_a_named_anchor():
-    html = '<meta http-equiv="refresh" content="0; url=https://declared.example/z">' + INTERSTITIAL_PAGE
+    html = (
+        '<meta http-equiv="refresh" content="0; url=https://declared.example/z">'
+        + INTERSTITIAL_PAGE
+    )
     forward = forwarding_target(html, INTERSTITIAL_URL)
     assert forward.url == "https://declared.example/z"
     assert forward.declared is True

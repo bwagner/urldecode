@@ -305,7 +305,9 @@ MANY_LINES = "{count} lines of text"
 
 def _scheme_start(token):
     """Where a scheme begins inside a token, past a bracket or quote glued in front."""
-    starts = [start for start in (token.lower().find(scheme) for scheme in URL_SCHEMES) if start >= 0]
+    starts = [
+        start for start in (token.lower().find(scheme) for scheme in URL_SCHEMES) if start >= 0
+    ]
     return min(starts) if starts else None
 
 
@@ -390,9 +392,7 @@ UNCORROBORATED_MESSAGE = "  .. one off-site link, but nothing on the page corrob
 # page with nothing in it to read. A forwarder that works from its script
 # renders as an empty shell, and executing that script is out of scope - so this
 # reports what was seen and stops short of the claim above it.
-NO_LINKS_MESSAGE = (
-    "  .. no links at all in the page: if it forwards, it does so from its script"
-)
+NO_LINKS_MESSAGE = "  .. no links at all in the page: if it forwards, it does so from its script"
 # Not a finding about the page - a decision not to open it. The three lines
 # above are earned by parsing; this one says only that nothing looked, so it
 # must not borrow their "this is the destination".
@@ -785,7 +785,10 @@ def is_blocked(status):
 
 def is_challenge(response):
     """True when the response is a browser challenge, which no retry can pass."""
-    return is_blocked(response.status_code) and response.headers.get(CHALLENGE_HEADER) == CHALLENGE_VALUE
+    return (
+        is_blocked(response.status_code)
+        and response.headers.get(CHALLENGE_HEADER) == CHALLENGE_VALUE
+    )
 
 
 def needs_get(status):
@@ -811,7 +814,11 @@ def unblocked_response(request, attempts=MAX_BLOCKED_ATTEMPTS, report=None):
     """
     for attempt in range(attempts):
         response = request(attempt)
-        if not is_blocked(response.status_code) or is_challenge(response) or attempt == attempts - 1:
+        if (
+            not is_blocked(response.status_code)
+            or is_challenge(response)
+            or attempt == attempts - 1
+        ):
             return response
         if report is not None:
             report(RETRY_MESSAGE)
@@ -840,13 +847,13 @@ def _hop(response, report):
     whether its body is worth opening to find out which of the two it is.
     """
     location = (
-        response.headers.get(LOCATION_HEADER)
-        if response.status_code in REDIRECT_STATUSES
-        else None
+        response.headers.get(LOCATION_HEADER) if response.status_code in REDIRECT_STATUSES else None
     )
     if location is None:
         content_type = response.headers.get(CONTENT_TYPE_HEADER, UNKNOWN_CONTENT_TYPE)
-        report(f"  .. {response.status_code} {content_type.split(CONTENT_TYPE_SEP)[0]}, no redirect")
+        report(
+            f"  .. {response.status_code} {content_type.split(CONTENT_TYPE_SEP)[0]}, no redirect"
+        )
     return location
 
 
@@ -878,7 +885,13 @@ def _read_forward(client_for, url, report, note=None, blocked=None, attempts=MAX
 
 
 def tor_resolver(
-    socks_port, report, origin, note=None, blocked=None, unreached=None, attempts=MAX_BLOCKED_ATTEMPTS
+    socks_port,
+    report,
+    origin,
+    note=None,
+    blocked=None,
+    unreached=None,
+    attempts=MAX_BLOCKED_ATTEMPTS,
 ):
     """Return (resolve, close): resolve(url) reads one hop through tor.
 
@@ -1048,9 +1061,7 @@ def resolve_through_tor(
         # follow() unwraps before its first request, so the host this chain is
         # really about is the unwrapped one - not l.facebook.com, but whatever
         # the wrapper was carrying.
-        resolve, close = tor_resolver(
-            port, report, unwrap(url), note, blocked, unreached, attempts
-        )
+        resolve, close = tor_resolver(port, report, unwrap(url), note, blocked, unreached, attempts)
 
         def reporting_resolve(target):
             location = resolve(target)
@@ -1135,7 +1146,9 @@ def _parser():
         metavar="N",
         help=f"circuits to try while a host refuses the request (default: {MAX_BLOCKED_ATTEMPTS})",
     )
-    parser.add_argument("-n", "--no-copy", action="store_true", help="do not copy the result to the clipboard")
+    parser.add_argument(
+        "-n", "--no-copy", action="store_true", help="do not copy the result to the clipboard"
+    )
     parser.add_argument("-q", "--quiet", action="store_true", help="print only the resulting URL")
     return parser
 
@@ -1206,15 +1219,11 @@ def main(argv=None):
         # Before tor is even started: this, not the line above, is what will go
         # over the wire.
         report(f"  => {cleaned}")
-        settled = resolve_through_tor(
-            url, report, note, blocked, unreached, args.max_attempts
-        )
+        settled = resolve_through_tor(url, report, note, blocked, unreached, args.max_attempts)
     else:
         settled = cleaned
 
-    result, label = chosen_result(
-        settled, inferred, args.trust_inferred, refused, not landed
-    )
+    result, label = chosen_result(settled, inferred, args.trust_inferred, refused, not landed)
     report(label)
     print(result)
 

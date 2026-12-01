@@ -489,7 +489,7 @@ may legitimately resolve to something different than you would see.
 ```python
 from urldecode import unwrap, unredirect, strip_tracking
 
-unwrap("https://l.facebook.com/l.php?u=...")   # unredirect + strip_tracking
+unwrap("https://l.facebook.com/l.php?u=...")  # unredirect + strip_tracking
 unredirect("https://l.facebook.com/l.php?u=...")  # target only, tracking intact
 strip_tracking("https://example.com/a?id=7&fbclid=X")  # https://example.com/a?id=7
 ```
