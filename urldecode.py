@@ -1,5 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
+# requires-python = ">=3.10"  # `str | None` in a runtime annotation
 # dependencies = ["pyperclip", "httpx[socks]", "stem"]
 # ///
 """Find where a link really goes, and strip the tracking on the way."""
@@ -16,7 +17,7 @@ import urllib.parse as ul
 from contextlib import ExitStack
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 URL_SCHEMES = ("https://", "http://")
 # What a URL pasted out of running text is missing. Every shortener worth
@@ -315,9 +316,9 @@ def _without_trailing_punctuation(url):
     """Give back to the sentence what belongs to it: a full stop, a closing quote."""
     while url:
         last = url[-1]
-        if last in TRAILING_PUNCTUATION:
-            url = url[:-1]
-        elif last in BRACKET_PAIRS and url.count(BRACKET_PAIRS[last]) < url.count(last):
+        if last in TRAILING_PUNCTUATION or (
+            last in BRACKET_PAIRS and url.count(BRACKET_PAIRS[last]) < url.count(last)
+        ):
             url = url[:-1]
         else:
             break
@@ -440,7 +441,7 @@ class Forward(NamedTuple):
 
     url: str
     declared: bool
-    title: Optional[str]
+    title: str | None
 
 
 class _PageFacts(HTMLParser):
