@@ -5,6 +5,8 @@
 """Find where a link really goes, and strip the tracking on the way."""
 
 import argparse
+import functools
+import plistlib
 import secrets
 import shutil
 import socket
@@ -13,6 +15,7 @@ import tempfile
 import urllib.parse as ul
 from contextlib import ExitStack
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import NamedTuple, Optional
 
 URL_SCHEMES = ("https://", "http://")
@@ -117,8 +120,10 @@ CIRCUIT_SEP = "-"
 # major version, so the whole set is one template over two lists. The template
 # and the macOS platform token were read out of the installed Chrome binary;
 # the Windows and Linux tokens are the two most common desktop Chrome tokens in
-# a real-world observation set. Only CHROME_MAJORS goes stale, and bumping it
-# is a one-line edit.
+# a real-world observation set. The majors are read from the installed Chrome
+# when there is one (see installed_chrome_majors), so they follow its updates;
+# CHROME_MAJORS is the fallback for a machine without it, and the one part that
+# still goes stale.
 UA_TEMPLATE = (
     "Mozilla/5.0 ({platform}) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
@@ -129,18 +134,17 @@ UA_PLATFORMS = (
     "X11; Linux x86_64",
 )
 CHROME_MAJORS = (156, 157, 158)
+CHROME_INFO_PLIST = Path("/Applications/Google Chrome.app/Contents/Info.plist")
+CHROME_VERSION_KEY = "CFBundleShortVersionString"
+CHROME_VERSION_SEP = "."
 # One identity more than MAX_BLOCKED_ATTEMPTS, so a run that retries all the way
-# to its limit never sends the same UA twice.
-USER_AGENTS = tuple(
-    UA_TEMPLATE.format(platform=platform, major=major)
-    for platform in UA_PLATFORMS
-    for major in CHROME_MAJORS
-)
+# to its limit never sends the same UA twice. Fixed whatever the majors are.
+UA_COUNT = len(UA_PLATFORMS) * len(CHROME_MAJORS)
 USER_AGENT_HEADER = "User-Agent"
 # Where this run starts in that list. Minted per run for the reason CIRCUIT_TOKEN
 # is: a fixed starting point would send every run's first request - the one most
 # hosts ever see - under the same identity.
-UA_OFFSET = secrets.randbelow(len(USER_AGENTS))
+UA_OFFSET = secrets.randbelow(UA_COUNT)
 # What a browser sends alongside the UA. A WAF scoring a request on more than
 # its UA reads a bare two-header request as automation; the observed 403s
 # cleared more often with these than without. Not measurable offline, so no
@@ -723,6 +727,32 @@ def follow(url, resolve, max_hops=MAX_FOLLOW_HOPS, report=None):
     return url
 
 
+def installed_chrome_majors(path=CHROME_INFO_PLIST):
+    """The installed Chrome's major and the ones before it, as wide as CHROME_MAJORS.
+
+    Read from the app bundle's Info.plist, so the identities follow Chrome's
+    auto-updates. Anything short of a readable version - no Chrome, another
+    platform, a malformed file - gets the fixed CHROME_MAJORS.
+    """
+    try:
+        with open(path, "rb") as handle:
+            version = plistlib.load(handle)[CHROME_VERSION_KEY]
+        newest = int(str(version).split(CHROME_VERSION_SEP)[0])
+    except (OSError, plistlib.InvalidFileException, KeyError, ValueError):
+        return CHROME_MAJORS
+    return tuple(range(newest - len(CHROME_MAJORS) + 1, newest + 1))
+
+
+@functools.cache
+def user_agents():
+    """Every identity, built on first use so a plain unwrap reads no file."""
+    return tuple(
+        UA_TEMPLATE.format(platform=platform, major=major)
+        for platform in UA_PLATFORMS
+        for major in installed_chrome_majors()
+    )
+
+
 def user_agent(attempt=0):
     """The UA for one attempt, walking the list from this run's offset.
 
@@ -730,7 +760,7 @@ def user_agent(attempt=0):
     scores on the UA used to see the same one on all eight retries, which is the
     one thing a new exit node could not disguise.
     """
-    return USER_AGENTS[(UA_OFFSET + attempt) % len(USER_AGENTS)]
+    return user_agents()[(UA_OFFSET + attempt) % UA_COUNT]
 
 
 def request_headers(attempt=0):

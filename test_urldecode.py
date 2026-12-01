@@ -1,6 +1,7 @@
 """Tests for urldecode: unwrapping redirector links and stripping tracking params."""
 
 import io
+import plistlib
 import re
 import socket
 import sys
@@ -18,6 +19,8 @@ from urldecode import (
     CHALLENGE_HEADER,
     CHALLENGE_MESSAGE,
     CHALLENGE_VALUE,
+    CHROME_MAJORS,
+    CHROME_VERSION_KEY,
     BLOCKING_STATUSES,
     DEFAULT_SCHEME,
     DESTINATION_MESSAGE,
@@ -36,7 +39,6 @@ from urldecode import (
     UNREACHED_LABEL,
     UNREAD_MESSAGE,
     UNWRAPPED_LABEL,
-    USER_AGENTS,
     USER_AGENT_HEADER,
     TorCheckFailed,
     _proxy_url,
@@ -57,6 +59,8 @@ from urldecode import (
     needs_get,
     request_headers,
     user_agent,
+    user_agents,
+    installed_chrome_majors,
     meta_refresh_target,
     named_offsite_anchor,
     no_forward_message,
@@ -1515,8 +1519,8 @@ CHROME_UA = re.compile(
 
 def test_every_identity_is_a_well_formed_chrome_ua():
     # A malformed UA is worse than a boring one: it is a fingerprint of its own.
-    assert USER_AGENTS
-    for candidate in USER_AGENTS:
+    assert user_agents()
+    for candidate in user_agents():
         assert CHROME_UA.match(candidate), candidate
 
 
@@ -1533,8 +1537,59 @@ def test_consecutive_attempts_differ():
 
 def test_the_rotation_wraps_rather_than_running_out():
     # attempt is not bounded by the cap: -a can raise it past the list length.
-    assert user_agent(len(USER_AGENTS)) == user_agent(0)
-    assert user_agent(len(USER_AGENTS) + 3) == user_agent(3)
+    assert user_agent(len(user_agents())) == user_agent(0)
+    assert user_agent(len(user_agents()) + 3) == user_agent(3)
+
+
+# The majors come from the installed Chrome when there is one, so the identities
+# follow its auto-updates; CHROME_MAJORS is what a machine without it gets.
+
+INSTALLED_MAJOR = 158
+
+
+def write_info_plist(path, info):
+    with open(path, "wb") as handle:
+        plistlib.dump(info, handle)
+    return path
+
+
+def test_the_installed_chrome_sets_the_newest_major(tmp_path):
+    plist = write_info_plist(
+        tmp_path / "Info.plist", {CHROME_VERSION_KEY: f"{INSTALLED_MAJOR}.0.8127.89"}
+    )
+    majors = installed_chrome_majors(plist)
+    assert max(majors) == INSTALLED_MAJOR
+
+
+def test_the_installed_window_is_as_wide_as_the_fallback(tmp_path):
+    # The width is what keeps the list longer than the attempt cap.
+    plist = write_info_plist(
+        tmp_path / "Info.plist", {CHROME_VERSION_KEY: f"{INSTALLED_MAJOR}.0.1.2"}
+    )
+    majors = installed_chrome_majors(plist)
+    assert len(majors) == len(CHROME_MAJORS)
+    assert list(majors) == sorted(set(majors))
+    assert max(majors) - min(majors) == len(majors) - 1
+
+
+def test_no_installed_chrome_falls_back(tmp_path):
+    assert installed_chrome_majors(tmp_path / "missing.plist") == CHROME_MAJORS
+
+
+def test_a_plist_without_the_version_falls_back(tmp_path):
+    plist = write_info_plist(tmp_path / "Info.plist", {"CFBundleName": "Chrome"})
+    assert installed_chrome_majors(plist) == CHROME_MAJORS
+
+
+def test_a_version_that_is_not_a_number_falls_back(tmp_path):
+    plist = write_info_plist(tmp_path / "Info.plist", {CHROME_VERSION_KEY: "beta"})
+    assert installed_chrome_majors(plist) == CHROME_MAJORS
+
+
+def test_a_file_that_is_not_a_plist_falls_back(tmp_path):
+    garbage = tmp_path / "Info.plist"
+    garbage.write_bytes(b"not a plist")
+    assert installed_chrome_majors(garbage) == CHROME_MAJORS
 
 
 def test_the_headers_carry_this_attempts_identity():

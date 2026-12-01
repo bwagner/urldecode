@@ -407,8 +407,11 @@ entry from a short list of desktop Chrome identities, starting at an offset
 minted per run, so a host that refuses eight circuits in a row is not handed
 the same identity eight times - and two runs do not open with the same one. The
 list is built from a single template over a few platform tokens and major
-versions, because Chrome freezes every other part of its UA string; keeping it
-current is a matter of bumping the version tuple.
+versions, because Chrome freezes every other part of its UA string. The
+versions are the installed Chrome's major and the two before it, read from
+`/Applications/Google Chrome.app/Contents/Info.plist`, so they follow Chrome's
+own updates. A machine without that file gets a fixed tuple in the code, which
+is the one part that still needs bumping by hand.
 
 ### When there is no answer at all
 
